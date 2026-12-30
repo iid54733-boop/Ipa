@@ -1,0 +1,225 @@
+name: Build IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Write app source
+        run: |
+          mkdir -p Sources
+          cat > project.yml <<'EOF'
+          name: Derkroot
+          options:
+            bundleIdPrefix: com.derkroot
+          targets:
+            Derkroot:
+              type: application
+              platform: iOS
+              deploymentTarget: "16.0"
+              sources: [Sources]
+              scheme: {}
+              settings:
+                base:
+                  SWIFT_VERSION: "5.0"
+                  GENERATE_INFOPLIST_FILE: YES
+                  INFOPLIST_KEY_UILaunchScreen_Generation: YES
+                  INFOPLIST_KEY_UIUserInterfaceStyle: Dark
+                  MARKETING_VERSION: "1.0"
+                  CURRENT_PROJECT_VERSION: 1
+          EOF
+          cat > Sources/DerkrootApp.swift <<'EOF'
+          import SwiftUI
+
+          @main
+          struct DerkrootApp: App {
+              var body: some Scene {
+                  WindowGroup {
+                      ContentView()
+                          .preferredColorScheme(.dark)
+                  }
+              }
+          }
+
+          struct ContentView: View {
+              var body: some View {
+                  ZStack {
+                      Color.black.ignoresSafeArea()
+
+                      SnowView()
+                          .ignoresSafeArea()
+                          .allowsHitTesting(false)
+
+                      VStack(spacing: 28) {
+                          Spacer()
+
+                          Image(systemName: "crown")
+                              .font(.system(size: 54, weight: .ultraLight))
+                              .foregroundStyle(.white.opacity(0.9))
+                              .shadow(color: .white.opacity(0.35), radius: 12)
+
+                          Text("Derkroot")
+                              .font(.system(size: 48, weight: .black, design: .serif))
+                              .tracking(1.5)
+                              .foregroundStyle(
+                                  LinearGradient(
+                                      colors: [.white, Color(white: 0.55), .white],
+                                      startPoint: .topLeading,
+                                      endPoint: .bottomTrailing
+                                  )
+                              )
+                              .shadow(color: .white.opacity(0.25), radius: 14)
+
+                          Rectangle()
+                              .fill(.white.opacity(0.28))
+                              .frame(width: 220, height: 1)
+
+                          VStack(spacing: 18) {
+                              Link(destination: URL(string: "https://www.tiktok.com/@derkroot?_r=1&_t=ZS-9CeB3clRApQ")!) {
+                                  ProfileRow(icon: "music.note", platform: "TikTok", username: "@derkroot")
+                              }
+
+                              Link(destination: URL(string: "https://steamcommunity.com/search/users/#:~:text=Derkroot")!) {
+                                  ProfileRow(icon: "gamecontroller.fill", platform: "Steam", username: "Derkroot")
+                              }
+                          }
+                          .padding(.horizontal, 28)
+
+                          Spacer()
+                          Text("DERKROOT")
+                              .font(.system(size: 10, weight: .medium, design: .monospaced))
+                              .tracking(5)
+                              .foregroundStyle(.white.opacity(0.35))
+                              .padding(.bottom, 24)
+                      }
+                  }
+              }
+          }
+
+          struct ProfileRow: View {
+              let icon: String
+              let platform: String
+              let username: String
+
+              var body: some View {
+                  HStack(spacing: 14) {
+                      Image(systemName: icon)
+                          .font(.system(size: 22, weight: .medium))
+                          .frame(width: 30)
+
+                      VStack(alignment: .leading, spacing: 3) {
+                          Text(platform)
+                              .font(.system(size: 11, weight: .medium))
+                              .foregroundStyle(.white.opacity(0.48))
+                          Text(username)
+                              .font(.system(size: 17, weight: .semibold))
+                              .foregroundStyle(.white)
+                      }
+
+                      Spacer()
+
+                      Image(systemName: "arrow.up.right")
+                          .font(.system(size: 13, weight: .medium))
+                          .foregroundStyle(.white.opacity(0.55))
+                  }
+                  .padding(.horizontal, 18)
+                  .padding(.vertical, 15)
+                  .background(Color.white.opacity(0.055))
+                  .overlay(
+                      RoundedRectangle(cornerRadius: 14)
+                          .stroke(Color.white.opacity(0.13), lineWidth: 1)
+                  )
+                  .clipShape(RoundedRectangle(cornerRadius: 14))
+              }
+          }
+
+          struct SnowView: View {
+              private let flakes = (0..<75).map { _ in
+                  Snowflake(
+                      x: CGFloat.random(in: 0...1),
+                      size: CGFloat.random(in: 1.5...4.5),
+                      duration: Double.random(in: 7...17),
+                      delay: Double.random(in: 0...12),
+                      drift: CGFloat.random(in: -45...45)
+                  )
+              }
+
+              var body: some View {
+                  GeometryReader { geo in
+                      TimelineView(.animation) { timeline in
+                          let now = timeline.date.timeIntervalSinceReferenceDate
+                          ZStack {
+                              ForEach(Array(flakes.enumerated()), id: \.offset) { _, flake in
+                                  let progress = ((now + flake.delay).truncatingRemainder(dividingBy: flake.duration)) / flake.duration
+                                  Circle()
+                                      .fill(.white.opacity(0.75))
+                                      .frame(width: flake.size, height: flake.size)
+                                      .position(
+                                          x: flake.x * geo.size.width + flake.drift * progress,
+                                          y: progress * (geo.size.height + 30) - 15
+                                      )
+                                      .blur(radius: flake.size > 3 ? 0.7 : 0)
+                              }
+                          }
+                      }
+                  }
+              }
+          }
+
+          struct Snowflake {
+              let x: CGFloat
+              let size: CGFloat
+              let duration: Double
+              let delay: Double
+              let drift: CGFloat
+          }
+          EOF
+
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build without signing
+        run: |
+          xcodebuild -project Derkroot.xcodeproj -scheme Derkroot \
+            -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package IPA
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/Derkroot.app Payload/
+          zip -qr Derkroot.ipa Payload
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: Derkroot.ipa
+          archive: false
+          retention-days: 3
+
+      - name: Send to Discord
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          # حد دسكورد للويبهوك 20MB، وإذا الملف أكبر يرسل رابط
+          if [ "$(wc -c < Derkroot.ipa)" -le 20971520 ]; then
+            curl --fail-with-body -sS \
+              --form-string "content=Derkroot.ipa جاهز" \
+              -F "files[0]=@Derkroot.ipa" \
+              "$DISCORD_WEBHOOK"
+          else
+            curl --fail-with-body -sS \
+              --form-string "content=الملف أكبر من 20MB، حمله من هنا: $RUN_URL" \
+              "$DISCORD_WEBHOOK"
+          fi
